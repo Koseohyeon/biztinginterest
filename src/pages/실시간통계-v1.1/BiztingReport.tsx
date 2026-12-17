@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { Navigate, NavLink, useMatch, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Activity, ArrowUpRight, BarChart3, CalendarDays, ChartNoAxesCombined, ChevronRight, Clock3, Eye, FileChartColumn,
-  Info, LockKeyhole, Mail, MapPinned, MousePointerClick, RefreshCw, Send, Target, TimerOff, Users,
+  Info, Lightbulb, LockKeyhole, Mail, MapPinned, MousePointerClick, RefreshCw, Send, Target, TimerOff, Users,
 } from 'lucide-react';
 import logo from '../실시간통계/bizting-logo.png';
 import authArtwork from '../실시간통계/auth-analytics-glass.webp';
@@ -14,7 +14,7 @@ import {
   AUDIENCE_HOURS, BIZTING_URL, COLLECTING_LABEL, CONTACT, DEMO_CODE, LINK_VALID_DAYS, LOCK_MINUTES,
   MAX_CODE_ATTEMPTS, REPORT_PATH,
   dailyReleaseAt, dateAt, formatCount, formatDateWithWeekday, formatRate, formatUpdatedAt, isFinal, linkExpiresOn,
-  previewCampaigns, ratio, readRate, refreshRemaining, uniqueRecipientMessage, validatePreviewCode,
+  getNextPlan, previewCampaigns, ratio, readRate, refreshRemaining, uniqueRecipientMessage, validatePreviewCode,
 } from './reportData';
 import type { Report } from './reportData';
 import '../실시간통계/report.css';
@@ -26,6 +26,25 @@ const lastRefreshKey = 'bizting-report-v1.1:last-refresh';
 const DailyStats = lazy(() => import('./DailyStats').catch(() => ({ default: ReportLoadError })));
 const EstimatedResidence = lazy(() => import('./EstimatedResidence').catch(() => ({ default: ReportLoadError })));
 const Demographics = lazy(() => import('./Demographics').catch(() => ({ default: ReportLoadError })));
+const NextPlan = lazy(() => import('./NextPlan').catch(() => ({ default: ReportLoadError })));
+/** AI 버전 다음 집행 제안 예시. 인증 없이 데모 데이터만 보여 준다. */
+const AiNextPlan = lazy(() => import('./AiNextPlan').catch(() => ({ default: ReportLoadError })));
+
+/** 실시간통계 화면 아래에서 다음 집행 제안 탭으로 안내한다. 연령·성별 데이터가 모인 뒤에만 보인다. */
+function NextPlanTeaser({ report, to }: { report: Report; to: string }) {
+  const plan = getNextPlan(report);
+  if (!plan) return null;
+  return (
+    <NavLink className="tw-plan-teaser" to={to}>
+      <span className="tw-report-metric-icon"><Lightbulb size={18} aria-hidden="true" /></span>
+      <span>
+        <strong>다음 집행 제안이 준비됐어요</strong>
+        <small>{plan.focus.label} 반응률 {Math.round(plan.focus.rate * 10) / 10}% · 다음엔 이렇게 보내 보세요</small>
+      </span>
+      <ChevronRight size={18} aria-hidden="true" />
+    </NavLink>
+  );
+}
 
 function BiztingLink() {
   return <a className="tw-report-outlink" href={BIZTING_URL} target="_blank" rel="noopener noreferrer">비즈팅 바로가기 <ArrowUpRight size={16} aria-hidden="true" /></a>;
@@ -214,6 +233,7 @@ function ReportNotes({ sentOn }: { sentOn: string }) {
 export default function BiztingReport() {
   const navigate = useNavigate();
   const expired = !!useMatch(expiredPath);
+  const aiDemo = !!useMatch(REPORT_PATH + '/ai-next');
   const detail = useMatch(REPORT_PATH + '/c/:id/*');
   const [campaigns, setCampaigns] = useState<Report[] | null>(null);
   const lastRefreshAt = useRef<number | null>(null);
@@ -226,6 +246,7 @@ export default function BiztingReport() {
   const daily = tab === 'daily';
   const residence = tab === 'residence';
   const demographics = tab === 'demographics';
+  const nextPlan = tab === 'next';
   const final = !!first && isFinal(first);
   const demographicsReady = !!report && Date.parse(report.updatedAt) >= dailyReleaseAt(dateAt(report.sentOn, 1));
   const pathname = detail?.pathname;
@@ -265,6 +286,8 @@ export default function BiztingReport() {
     setCampaigns(campaigns.map((campaign) => ({ ...campaign, updatedAt })));
   }
 
+  if (aiDemo) return <Suspense fallback={<ReportLoading />}><AiNextPlan /></Suspense>;
+
   return (
     <div className="tw-report tw-report-v11 tw-font-sans">
       {(expired || !campaigns) && <header className="tw-report-header">
@@ -291,6 +314,7 @@ export default function BiztingReport() {
               <NavLink to={REPORT_PATH + '/c/' + report.id + '/daily'}><CalendarDays size={19} aria-hidden="true" /> 일간통계</NavLink>
               <NavLink to={REPORT_PATH + '/c/' + report.id + '/residence'}><MapPinned size={19} aria-hidden="true" /> 지역 통계</NavLink>
               <NavLink to={REPORT_PATH + '/c/' + report.id + '/demographics'}><Users size={19} aria-hidden="true" /> 연령·성별 분석</NavLink>
+              <NavLink to={REPORT_PATH + '/c/' + report.id + '/next'}><Lightbulb size={19} aria-hidden="true" /> 다음 집행 제안</NavLink>
             </nav>
             <div className="tw-report-sidebar-links">
               <BiztingLink />
@@ -301,7 +325,7 @@ export default function BiztingReport() {
             <section className="tw-report-hero" aria-labelledby="tw-report-main-title">
               <span className="tw-report-hero-icon"><ChartNoAxesCombined size={23} aria-hidden="true" /></span>
               <h1 id="tw-report-main-title">{title}</h1>
-              <p>{daily ? '발송일부터 날짜별 읽음과 반응을 확인하세요.' : residence ? '지역별 발송 성과를 확인하세요.' : demographics ? '연령과 성별에 따른 수신자 구성을 확인하세요.' : '캠페인의 발송 성과를 7일 동안 살펴보세요.'}</p>
+              <p>{daily ? '발송일부터 날짜별 읽음과 반응을 확인하세요.' : residence ? '지역별 발송 성과를 확인하세요.' : demographics ? '연령과 성별에 따른 수신자 구성을 확인하세요.' : nextPlan ? '이번 결과를 바탕으로 다음 캠페인 설정을 제안해요.' : '캠페인의 발송 성과를 7일 동안 살펴보세요.'}</p>
               {multiple && (
                 <CampaignPicker campaigns={campaigns} selected={report}
                   onSelect={(id) => navigate(REPORT_PATH + '/c/' + id + (tab && '/' + tab), { replace: true })} />
@@ -326,8 +350,10 @@ export default function BiztingReport() {
               {daily ? <DailyStats report={report} />
                 : residence ? <EstimatedResidence key={report.id} report={report} />
                   : demographics ? <Demographics segments={demographicsReady ? report.segments : []} pending={!demographicsReady} />
-                    : <MetricCards report={report} final={final} />}
+                    : nextPlan ? <NextPlan key={report.id} report={report} pending={!demographicsReady} />
+                      : <MetricCards report={report} final={final} />}
             </Suspense>
+            {!tab && demographicsReady && <NextPlanTeaser report={report} to={REPORT_PATH + '/c/' + report.id + '/next'} />}
             <ReportNotes sentOn={first.sentOn} />
             <dialog ref={refreshDialog} className="tw-report-refresh-dialog" aria-labelledby="tw-report-refresh-title" aria-describedby="tw-report-refresh-message">
               <h2 id="tw-report-refresh-title">통계가 이미 업데이트됐어요</h2>
