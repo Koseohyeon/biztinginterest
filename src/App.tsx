@@ -33,6 +33,7 @@ import SignUp from "./pages/client/SignUp_v1.0";
 //Latte
 import LatteEventPage from "./pages/client/LatteEventPage"
 import BiztalkcenterBiztingindex from "./pages/client/BiztalkcenterBiztingindex"
+import Bizting2027IndexPage from "./pages/client/index/bizting2027indexPage"
 
 //JungKwangJang
 import JUNGKWANJANG_6eventPage from "./pages/eventpage/JUNGKWANJANG_6eventPage"
@@ -155,6 +156,7 @@ export default function App() {
 
         {/* index */}
         <Route path="/client/BiztalkcenterBiztingindex" element={<BiztalkcenterBiztingindex />} />
+        <Route path="/client/index/bizting2027indexPage" element={<Bizting2027IndexPage />} />
         
       </Routes>
     </HashRouter>
